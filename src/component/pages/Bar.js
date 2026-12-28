@@ -847,7 +847,9 @@ function Bar() {
 
                       {!isAdmin && !isPastDate && (
                         <td>
-                          {(entreeChanged || soldChanged) ? (
+                          {entreeLocked && soldLocked ? (
+                            <span className="badge bg-secondary">Locked</span>
+                          ) : (entreeChanged || soldChanged) ? (
                             <button
                               type="button"
                               className="btn btn-success btn-sm"
@@ -858,7 +860,14 @@ function Bar() {
                               Save
                             </button>
                           ) : (
-                            <span className="text-muted small">-</span>
+                            <button
+                              type="button"
+                              className="btn btn-outline-secondary btn-sm"
+                              disabled
+                              title="Edit Stock In or Sold to enable Save"
+                            >
+                              Save
+                            </button>
                           )}
                         </td>
                       )}

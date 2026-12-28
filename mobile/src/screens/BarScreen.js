@@ -369,13 +369,21 @@ export default function BarScreen() {
         <Text style={[styles.cell, isLow && styles.textDanger]}>{closing}</Text>
         <Text style={[styles.cell, styles.textGreen]}>{fmt(sales)}</Text>
         <View style={styles.actionCell}>
-          {!isAdmin && !isPastDate && (entreeChanged || soldChanged) && (
-            <TouchableOpacity
-              style={styles.rowSaveBtn}
-              onPress={() => setConfirmItems([{ product: p, ...getRowChanges(p) }])}
-            >
-              <Text style={styles.rowSaveText}>Save</Text>
-            </TouchableOpacity>
+          {!isAdmin && !isPastDate && (
+            entreeLocked && soldLocked ? (
+              <Ionicons name="lock-closed" size={13} color="#6b7280" />
+            ) : (entreeChanged || soldChanged) ? (
+              <TouchableOpacity
+                style={styles.rowSaveBtn}
+                onPress={() => setConfirmItems([{ product: p, ...getRowChanges(p) }])}
+              >
+                <Text style={styles.rowSaveText}>Save</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.rowSaveBtnDisabled}>
+                <Text style={styles.rowSaveTextDisabled}>Save</Text>
+              </View>
+            )
           )}
           {isAdmin && (
             <>
@@ -705,6 +713,8 @@ const styles = StyleSheet.create({
   pendingBadge: { marginTop: 2, fontSize: 8, fontWeight: "700", color: "#92400e", backgroundColor: "#fef3c7", paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 },
   rowSaveBtn: { backgroundColor: "#16a34a", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
   rowSaveText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  rowSaveBtnDisabled: { backgroundColor: "#e5e7eb", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
+  rowSaveTextDisabled: { color: "#9ca3af", fontSize: 10, fontWeight: "700" },
   saveAllBtn: { backgroundColor: "#16a34a", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
   saveAllText: { color: "#fff", fontWeight: "700", fontSize: 12 },
   confirmSub: { fontSize: 13, color: "#4b5563", marginBottom: 10, textAlign: "center" },
