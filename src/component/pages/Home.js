@@ -5,6 +5,7 @@ import API_BASE_URL from "../../config";
 import { useAuth } from "../../context/Authcontext";
 import Login from "../login/Login";
 import ClosingsAdmin from "./ClosingsAdmin";
+import BarEditRequestsAdmin from "./BarEditRequestsAdmin";
 import {
   FaGlassMartiniAlt,
   FaUtensils,
@@ -207,6 +208,9 @@ function Home() {
 
             {/* CLOSING MONEY (ADMIN) */}
             {isAdmin && <ClosingsAdmin selectedDate={selectedDate} onDateChange={setSelectedDate} maxDate={today} />}
+
+            {/* BAR EDIT REQUESTS (ADMIN) */}
+            {isAdmin && <BarEditRequestsAdmin selectedDate={selectedDate} />}
 
           </div>
         </div>

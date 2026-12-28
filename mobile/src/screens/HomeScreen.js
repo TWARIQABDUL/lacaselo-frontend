@@ -13,6 +13,7 @@ import { useRouter } from "expo-router";
 import apiClient from "../api/apiClient";
 import { useAuth } from "../context/AuthContext";
 import ClosingsAdminSection from "../components/ClosingsAdminSection";
+import BarEditRequestsAdminSection from "../components/BarEditRequestsAdminSection";
 
 const SECTIONS = [
   { name: "Drinks", key: "drinks", route: "/(drawer)/bar", icon: <Ionicons name="wine-outline" size={36} color="#145A32" /> },
@@ -168,6 +169,7 @@ export default function HomeScreen() {
       </View>
 
       {isAdmin && <ClosingsAdminSection selectedDate={selectedDate} onDateChange={setSelectedDate} maxDate={localToday} />}
+      {isAdmin && <BarEditRequestsAdminSection selectedDate={selectedDate} />}
     </ScrollView>
   );
 }
