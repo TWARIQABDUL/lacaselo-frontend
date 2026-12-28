@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, TextInput, TouchableOpacity, Modal, StyleSheet, ActivityIndicator, Alert } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import apiClient from "../api/apiClient";
 import { useAuth } from "../context/AuthContext";
 
@@ -56,13 +57,14 @@ export default function ClosingSubmitModal({ selectedDate }) {
   };
 
   useEffect(() => {
+    if (!canClose) return;
     if (showModal) {
       setMomo("");
       setCash("");
       setConfirming(false);
-      fetchClosing();
     }
-  }, [showModal, selectedDate]);
+    fetchClosing();
+  }, [showModal, selectedDate, canClose]);
 
   const entered = Number(momo || 0) + Number(cash || 0);
   const hasInput = momo !== "" || cash !== "";
@@ -98,11 +100,29 @@ export default function ClosingSubmitModal({ selectedDate }) {
   if (!canClose) return null;
 
   const canSubmit = !closing && !isClosedDate;
+  const hasReceived =
+    closing && closing.received_amount !== null && closing.received_amount !== undefined;
+  const cashMissing = hasReceived
+    ? Number(closing.cash_amount) - Number(closing.received_amount)
+    : null;
 
   return (
     <>
-      <TouchableOpacity style={styles.openBtn} onPress={() => setShowModal(true)}>
-        <Text style={styles.openBtnText}>{isClosedDate ? "View Closing" : "Submit Closing"}</Text>
+      <TouchableOpacity
+        style={[styles.openBtn, hasReceived && cashMissing > 0 && styles.openBtnMissing]}
+        onPress={() => setShowModal(true)}
+      >
+        <View style={styles.openBtnRow}>
+          <Text style={[styles.openBtnText, hasReceived && cashMissing > 0 && styles.openBtnTextMissing]}>
+            {isClosedDate || closing ? "View Closing" : "Submit Closing"}
+          </Text>
+          {hasReceived && cashMissing === 0 && (
+            <Ionicons name="checkmark-circle" size={15} color="#16a34a" style={{ marginLeft: 5 }} />
+          )}
+          {hasReceived && cashMissing > 0 && (
+            <Text style={styles.openBtnMissingText}> · Missing {fmt(cashMissing)}</Text>
+          )}
+        </View>
       </TouchableOpacity>
 
       <Modal visible={showModal} transparent animationType="slide">
@@ -118,6 +138,31 @@ export default function ClosingSubmitModal({ selectedDate }) {
                 <View style={styles.row}><Text style={styles.rowLabel}>Money on code</Text><Text style={styles.rowValue}>{fmt(closing.momo_amount)}</Text></View>
                 <View style={styles.row}><Text style={styles.rowLabel}>Money in cash</Text><Text style={styles.rowValue}>{fmt(closing.cash_amount)}</Text></View>
                 <Balance sales={closing.system_sales} total={Number(closing.momo_amount) + Number(closing.cash_amount)} />
+                <View style={styles.divider} />
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Cash received by admin</Text>
+                  <Text style={styles.rowValue}>{hasReceived ? fmt(closing.received_amount) : "Pending"}</Text>
+                </View>
+                {hasReceived ? (
+                  cashMissing === 0 ? (
+                    <View style={styles.feedbackRow}>
+                      <Ionicons name="checkmark-circle" size={18} color="#16a34a" />
+                      <Text style={[styles.feedbackText, styles.ok]}>Cash received matches submitted amount</Text>
+                    </View>
+                  ) : cashMissing > 0 ? (
+                    <View style={styles.feedbackRow}>
+                      <Ionicons name="close-circle" size={18} color="#dc2626" />
+                      <Text style={[styles.feedbackText, styles.bad]}>Missing money: {fmt(cashMissing)}</Text>
+                    </View>
+                  ) : (
+                    <View style={styles.feedbackRow}>
+                      <Ionicons name="alert-circle" size={18} color="#d97706" />
+                      <Text style={[styles.feedbackText, styles.warn]}>Extra cash received: {fmt(Math.abs(cashMissing))}</Text>
+                    </View>
+                  )
+                ) : (
+                  <Text style={styles.pendingText}>Waiting for admin to confirm cash received.</Text>
+                )}
                 <Text style={styles.lockedText}>Closing submitted and locked. It cannot be edited.</Text>
               </>
             ) : isClosedDate ? (
@@ -180,7 +225,11 @@ export default function ClosingSubmitModal({ selectedDate }) {
 
 const styles = StyleSheet.create({
   openBtn: { backgroundColor: "#dcfce7", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: "#bbf7d0" },
+  openBtnMissing: { backgroundColor: "#fee2e2", borderColor: "#fecaca" },
+  openBtnRow: { flexDirection: "row", alignItems: "center" },
   openBtnText: { color: "#16a34a", fontWeight: "700", fontSize: 12 },
+  openBtnTextMissing: { color: "#dc2626" },
+  openBtnMissingText: { color: "#dc2626", fontWeight: "700", fontSize: 12 },
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 },
   modalCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24 },
   modalTitle: { fontSize: 18, fontWeight: "700", color: "#1A2238", marginBottom: 8 },
@@ -193,6 +242,10 @@ const styles = StyleSheet.create({
   ok: { color: "#16a34a" },
   bad: { color: "#dc2626" },
   warn: { color: "#d97706" },
+  divider: { height: 1, backgroundColor: "#e5e7eb", marginVertical: 12 },
+  feedbackRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  feedbackText: { fontSize: 14, fontWeight: "700", flexShrink: 1 },
+  pendingText: { fontSize: 12, color: "#6b7280", fontStyle: "italic", marginTop: 2 },
   lockedText: { marginTop: 12, fontSize: 12, color: "#6b7280", fontStyle: "italic" },
   noText: { fontSize: 14, color: "#9ca3af", fontStyle: "italic" },
   inputLabel: { fontSize: 13, fontWeight: "600", color: "#374151", marginBottom: 6, marginTop: 8 },

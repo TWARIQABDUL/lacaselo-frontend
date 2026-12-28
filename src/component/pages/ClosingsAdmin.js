@@ -127,12 +127,23 @@ function ClosingsAdmin({ selectedDate, onDateChange, maxDate }) {
                       </button>
                     </div>
                     {hasReceived && (
-                      <div className={`fw-bold ${missing === 0 ? "text-success" : "text-danger"}`}>
-                        {missing === 0
-                          ? "Cash matches"
-                          : missing > 0
-                          ? `Missing ${fmt(missing)}`
-                          : `Extra ${fmt(Math.abs(missing))}`}
+                      <div className={`fw-bold d-flex align-items-center gap-1 ${missing === 0 ? "text-success" : "text-danger"}`}>
+                        {missing === 0 ? (
+                          <>
+                            <i className="bi bi-check-circle-fill"></i>
+                            <span>Cash matches</span>
+                          </>
+                        ) : missing > 0 ? (
+                          <>
+                            <i className="bi bi-x-circle-fill"></i>
+                            <span>Missing {fmt(missing)}</span>
+                          </>
+                        ) : (
+                          <>
+                            <i className="bi bi-exclamation-circle-fill"></i>
+                            <span>Extra {fmt(Math.abs(missing))}</span>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>

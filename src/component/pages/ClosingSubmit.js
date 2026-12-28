@@ -53,13 +53,14 @@ function ClosingSubmit({ selectedDate }) {
   };
 
   useEffect(() => {
+    if (!canClose) return;
     if (showModal) {
       setMomo("");
       setCash("");
       setConfirming(false);
-      fetchClosing();
     }
-  }, [showModal, selectedDate]);
+    fetchClosing();
+  }, [showModal, selectedDate, canClose]);
 
   const entered = Number(momo || 0) + Number(cash || 0);
   const hasInput = momo !== "" || cash !== "";
@@ -106,15 +107,29 @@ function ClosingSubmit({ selectedDate }) {
   if (!canClose) return null;
 
   const canSubmit = !closing && !isClosedDate;
+  const hasReceived =
+    closing && closing.received_amount !== null && closing.received_amount !== undefined;
+  const cashMissing = hasReceived
+    ? Number(closing.cash_amount) - Number(closing.received_amount)
+    : null;
 
   return (
     <>
       <button
-        className="btn btn-outline-success btn-sm shadow-sm"
+        className={`btn btn-sm shadow-sm ${
+          hasReceived && cashMissing > 0 ? "btn-outline-danger" : "btn-outline-success"
+        }`}
         onClick={() => setShowModal(true)}
         style={{ fontWeight: "600", borderRadius: "20px", padding: "6px 15px", marginLeft: "10px" }}
       >
-        <i className="bi bi-cash-coin me-1"></i> {isClosedDate ? "View Closing" : "Submit Closing"}
+        <i className="bi bi-cash-coin me-1"></i>
+        {isClosedDate ? "View Closing" : closing ? "View Closing" : "Submit Closing"}
+        {hasReceived && cashMissing === 0 && (
+          <i className="bi bi-check-circle-fill text-success ms-2" title="Cash received matches"></i>
+        )}
+        {hasReceived && cashMissing > 0 && (
+          <span className="ms-2 text-danger fw-bold">· Missing {fmt(cashMissing)}</span>
+        )}
       </button>
 
       {showModal && (
@@ -135,6 +150,31 @@ function ClosingSubmit({ selectedDate }) {
                     <div className="d-flex justify-content-between mb-2"><span>Money on code</span><strong>{fmt(closing.momo_amount)}</strong></div>
                     <div className="d-flex justify-content-between mb-3"><span>Money in cash</span><strong>{fmt(closing.cash_amount)}</strong></div>
                     <Balance sales={closing.system_sales} total={Number(closing.momo_amount) + Number(closing.cash_amount)} />
+                    <hr className="my-3" />
+                    <div className="d-flex justify-content-between align-items-center mb-2">
+                      <span className="text-muted">Cash received by admin</span>
+                      <strong>{hasReceived ? fmt(closing.received_amount) : "Pending"}</strong>
+                    </div>
+                    {hasReceived ? (
+                      cashMissing === 0 ? (
+                        <div className="text-success fw-bold d-flex align-items-center gap-1">
+                          <i className="bi bi-check-circle-fill"></i>
+                          <span>Cash received matches submitted amount</span>
+                        </div>
+                      ) : cashMissing > 0 ? (
+                        <div className="text-danger fw-bold d-flex align-items-center gap-1">
+                          <i className="bi bi-x-circle-fill"></i>
+                          <span>Missing money: {fmt(cashMissing)}</span>
+                        </div>
+                      ) : (
+                        <div className="text-warning fw-bold d-flex align-items-center gap-1">
+                          <i className="bi bi-exclamation-circle-fill"></i>
+                          <span>Extra cash received: {fmt(Math.abs(cashMissing))}</span>
+                        </div>
+                      )
+                    ) : (
+                      <div className="text-muted small fst-italic">Waiting for admin to confirm cash received.</div>
+                    )}
                     <div className="alert alert-secondary py-2 small mt-3 mb-0">Closing submitted and locked. It cannot be edited.</div>
                   </>
                 ) : isClosedDate ? (

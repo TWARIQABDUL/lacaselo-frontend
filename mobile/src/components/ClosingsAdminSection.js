@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import apiClient from "../api/apiClient";
 
 const fmt = (n) => Number(n || 0).toLocaleString();
@@ -111,9 +112,16 @@ export default function ClosingsAdminSection({ selectedDate, onDateChange, maxDa
                 </TouchableOpacity>
               </View>
               {hasReceived && (
-                <Text style={[styles.result, missing === 0 ? styles.ok : styles.bad]}>
-                  {missing === 0 ? "Cash matches" : missing > 0 ? `Missing ${fmt(missing)}` : `Extra ${fmt(Math.abs(missing))}`}
-                </Text>
+                <View style={styles.resultRow}>
+                  <Ionicons
+                    name={missing === 0 ? "checkmark-circle" : missing > 0 ? "close-circle" : "alert-circle"}
+                    size={17}
+                    color={missing === 0 ? "#16a34a" : "#dc2626"}
+                  />
+                  <Text style={[styles.result, missing === 0 ? styles.ok : styles.bad]}>
+                    {missing === 0 ? "Cash matches" : missing > 0 ? `Missing ${fmt(missing)}` : `Extra ${fmt(Math.abs(missing))}`}
+                  </Text>
+                </View>
               )}
             </View>
           );
@@ -147,7 +155,8 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderWidth: 1, borderColor: "#d1d5db", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, backgroundColor: "#f9fafb" },
   saveBtn: { backgroundColor: "#16a34a", borderRadius: 10, paddingHorizontal: 16, justifyContent: "center" },
   saveText: { color: "#fff", fontWeight: "700" },
-  result: { marginTop: 10, fontWeight: "700", fontSize: 14 },
+  resultRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 },
+  result: { fontWeight: "700", fontSize: 14 },
   ok: { color: "#16a34a" },
   bad: { color: "#dc2626" },
 });
