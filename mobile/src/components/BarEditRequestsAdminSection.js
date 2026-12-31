@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import apiClient from "../api/apiClient";
 
-export default function BarEditRequestsAdminSection() {
+export default function BarEditRequestsAdminSection({ title = "Bar Edit Requests", endpointPrefix = "/bar" }) {
   const [requests, setRequests] = useState([]);
   const [actingId, setActingId] = useState(null);
   const [error, setError] = useState(null);
@@ -10,7 +10,7 @@ export default function BarEditRequestsAdminSection() {
   const fetchRequests = async () => {
     try {
       setError(null);
-      const res = await apiClient.get("/bar/edit-requests", {
+      const res = await apiClient.get(`${endpointPrefix}/edit-requests`, {
         params: { status: "PENDING" },
       });
       const list = Array.isArray(res.data) ? res.data : res.data?.requests || [];
@@ -29,7 +29,7 @@ export default function BarEditRequestsAdminSection() {
   const handleDecision = async (id, action) => {
     try {
       setActingId(id);
-      await apiClient.put(`/bar/edit-requests/${id}/${action}`, {});
+      await apiClient.put(`${endpointPrefix}/edit-requests/${id}/${action}`, {});
       await fetchRequests();
     } catch (e) {
       Alert.alert("Error", e.response?.data?.message || `Failed to ${action} request`);
@@ -42,7 +42,7 @@ export default function BarEditRequestsAdminSection() {
     <View style={styles.section}>
       <View style={styles.headerBar}>
         <View style={styles.headerLeft}>
-          <Text style={styles.title}>Bar Edit Requests</Text>
+          <Text style={styles.title}>{title}</Text>
           {requests.length > 0 && (
             <View style={styles.countBadge}>
               <Text style={styles.countText}>{requests.length}</Text>
@@ -58,7 +58,7 @@ export default function BarEditRequestsAdminSection() {
 
       {requests.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>No pending bar edit requests.</Text>
+          <Text style={styles.emptyText}>No pending edit requests.</Text>
         </View>
       ) : (
         requests.map((r) => (

@@ -169,7 +169,8 @@ export default function HomeScreen() {
       </View>
 
       {isAdmin && <ClosingsAdminSection selectedDate={selectedDate} onDateChange={setSelectedDate} maxDate={localToday} />}
-      {isAdmin && <BarEditRequestsAdminSection selectedDate={selectedDate} />}
+      {isAdmin && <BarEditRequestsAdminSection title="Bar Edit Requests" endpointPrefix="/bar" />}
+      {isAdmin && <BarEditRequestsAdminSection title="Kitchen Edit Requests" endpointPrefix="/kitchen" />}
     </ScrollView>
   );
 }

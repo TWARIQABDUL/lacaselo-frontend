@@ -13,14 +13,19 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import apiClient from "../api/apiClient";
+import { useAuth } from "../context/AuthContext";
 import ClosingCommentModal from "../components/ClosingCommentModal";
 
 const today = new Date().toISOString().split("T")[0];
 
 export default function KitchenScreen() {
+  const { user } = useAuth();
+  const isAdmin = ["SUPER_ADMIN", "ADMIN"].includes(user?.role);
+
   const [foods, setFoods] = useState([]);
   const [selectedDate, setSelectedDate] = useState(today);
   const [loading, setLoading] = useState(false);
+  const isPastDate = selectedDate < today;
 
   const [totalSales, setTotalSales] = useState(0);
   const [totalProfit, setTotalProfit] = useState(0);
@@ -36,12 +41,27 @@ export default function KitchenScreen() {
   const [editModal, setEditModal] = useState(false);
   const [editForm, setEditForm] = useState(null);
 
+  const [drafts, setDrafts] = useState({});
+  const [editRequests, setEditRequests] = useState([]);
+  const [confirmItems, setConfirmItems] = useState(null);
+  const [savingChanges, setSavingChanges] = useState(false);
+  const [editReqModal, setEditReqModal] = useState(null);
+  const [sendingRequest, setSendingRequest] = useState(false);
+
   const fetchFoods = async (date) => {
     try {
       setLoading(true);
       const res = await apiClient.get("/kitchen", { params: { date } });
       const list = res.data.foods || [];
       setFoods(list);
+      const initialDrafts = {};
+      list.forEach((f) => {
+        initialDrafts[f.id] = {
+          entree: String(f.entree ?? 0),
+          sold: String(f.sold ?? 0),
+        };
+      });
+      setDrafts(initialDrafts);
       let sales = 0, profit = 0, stock = 0;
       const low = [];
       list.forEach((f) => {
@@ -76,8 +96,20 @@ export default function KitchenScreen() {
     }
   };
 
+  const fetchEditRequests = async (date) => {
+    try {
+      const res = await apiClient.get("/kitchen/edit-requests", {
+        params: { date, status: "PENDING" },
+      });
+      setEditRequests(Array.isArray(res.data) ? res.data : res.data?.requests || []);
+    } catch {
+      setEditRequests([]);
+    }
+  };
+
   useEffect(() => {
     fetchFoods(selectedDate);
+    fetchEditRequests(selectedDate);
     fetchStats();
   }, [selectedDate]);
 
@@ -165,6 +197,98 @@ export default function KitchenScreen() {
     }
   };
 
+  const isFieldLocked = (f, field) => {
+    if (field === "entree") return Boolean(f.entree_locked ?? f.is_locked);
+    return Boolean(f.sold_locked ?? f.is_locked);
+  };
+
+  const getPendingRequest = (foodId, field) =>
+    editRequests.find(
+      (r) => Number(r.product_id) === Number(foodId) && r.field === field && r.status === "PENDING"
+    );
+
+  const updateDraft = (foodId, field, value) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [foodId]: { ...(prev[foodId] || {}), [field]: value },
+    }));
+  };
+
+  const getRowChanges = (f) => {
+    const d = drafts[f.id];
+    if (!d) return { entreeChanged: false, soldChanged: false };
+    const entreeLocked = isFieldLocked(f, "entree");
+    const soldLocked = isFieldLocked(f, "sold");
+    const entreeChanged =
+      !entreeLocked && d.entree !== "" && Number(d.entree) !== Number(f.entree ?? 0);
+    const soldChanged =
+      !soldLocked && d.sold !== "" && Number(d.sold) !== Number(f.sold ?? 0);
+    return { entreeChanged, soldChanged, entreeVal: Number(d.entree), soldVal: Number(d.sold) };
+  };
+
+  const dirtyItems = foods
+    .map((f) => ({ food: f, ...getRowChanges(f) }))
+    .filter((item) => item.entreeChanged || item.soldChanged);
+
+  const confirmAndSave = async () => {
+    if (!confirmItems || confirmItems.length === 0) return;
+    try {
+      setSavingChanges(true);
+      for (const item of confirmItems) {
+        if (item.entreeChanged) {
+          await apiClient.put(`/kitchen/entree/${item.food.id}`, {
+            entree: item.entreeVal,
+            date: selectedDate,
+            lock: true,
+          });
+        }
+        if (item.soldChanged) {
+          await apiClient.put(`/kitchen/sold/${item.food.id}`, {
+            sold: item.soldVal,
+            date: selectedDate,
+            lock: true,
+          });
+        }
+      }
+      setConfirmItems(null);
+      await fetchFoods(selectedDate);
+    } catch (err) {
+      Alert.alert("Error", err.response?.data?.message || "Failed to save changes");
+    } finally {
+      setSavingChanges(false);
+    }
+  };
+
+  const submitEditRequest = async () => {
+    if (!editReqModal) return;
+    const { food, field, currentValue, newValue } = editReqModal;
+    if (newValue === "" || Number(newValue) < 0 || Number.isNaN(Number(newValue))) {
+      Alert.alert("Invalid value", "Please enter a valid number.");
+      return;
+    }
+    if (Number(newValue) === Number(currentValue)) {
+      Alert.alert("No change", "New value must be different from the current value.");
+      return;
+    }
+    try {
+      setSendingRequest(true);
+      await apiClient.post("/kitchen/edit-requests", {
+        product_id: food.id,
+        date: selectedDate,
+        field,
+        old_value: Number(currentValue),
+        new_value: Number(newValue),
+      });
+      setEditReqModal(null);
+      await fetchEditRequests(selectedDate);
+      Alert.alert("Sent", "Edit request sent to admin for approval.");
+    } catch (err) {
+      Alert.alert("Error", err.response?.data?.message || "Failed to send edit request");
+    } finally {
+      setSendingRequest(false);
+    }
+  };
+
   const fmt = (v) => Number(v || 0).toLocaleString();
 
   const renderFood = ({ item: f, index }) => {
@@ -176,24 +300,100 @@ export default function KitchenScreen() {
     const closing = total - sold;
     const sales = sold * price;
     const isLow = closing < 5;
+    const entreeLocked = isFieldLocked(f, "entree");
+    const soldLocked = isFieldLocked(f, "sold");
+    const pendingEntree = getPendingRequest(f.id, "entree");
+    const pendingSold = getPendingRequest(f.id, "sold");
+    const { entreeChanged, soldChanged } = getRowChanges(f);
+    const rowDraft = drafts[f.id] || { entree: String(entree), sold: String(sold) };
+
+    const renderFieldCell = (field, rawValue, locked, pendingReq, changed, draftVal) => {
+      if (isAdmin) {
+        return (
+          <FoodInput
+            value={String(rawValue)}
+            onSubmit={(v) => (field === "entree" ? handleEntreeChange(f.id, v) : handleSoldChange(f.id, v))}
+          />
+        );
+      }
+      if (isPastDate) {
+        return <Text style={styles.cell}>{rawValue}</Text>;
+      }
+      if (locked) {
+        return (
+          <View style={styles.lockedCell}>
+            <View style={styles.lockedValRow}>
+              <Ionicons name="lock-closed" size={9} color="#6b7280" />
+              <Text style={styles.lockedValText}>{rawValue}</Text>
+            </View>
+            {pendingReq ? (
+              <Text style={styles.pendingBadge}>Pend:{pendingReq.new_value}</Text>
+            ) : (
+              <TouchableOpacity
+                style={styles.reqEditBtn}
+                onPress={() =>
+                  setEditReqModal({
+                    food: f,
+                    field,
+                    currentValue: rawValue,
+                    newValue: String(rawValue),
+                  })
+                }
+              >
+                <Text style={styles.reqEditText}>Edit</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        );
+      }
+      return (
+        <TextInput
+          style={[styles.inlineInput, changed && styles.inlineInputDirty]}
+          value={draftVal}
+          onChangeText={(v) => updateDraft(f.id, field, v)}
+          keyboardType="numeric"
+          selectTextOnFocus
+        />
+      );
+    };
 
     return (
       <View style={[styles.row, isLow && styles.rowLow]}>
         <Text style={[styles.cell, styles.cellNum]}>{index + 1}</Text>
         <Text style={[styles.cell, styles.cellName]} numberOfLines={1}>{f.name}</Text>
         <Text style={styles.cell}>{opening}</Text>
-        <FoodInput value={String(entree)} onSubmit={(v) => handleEntreeChange(f.id, v)} />
+        {renderFieldCell("entree", entree, entreeLocked, pendingEntree, entreeChanged, rowDraft.entree)}
         <Text style={styles.cell}>{total}</Text>
-        <FoodInput value={String(sold)} onSubmit={(v) => handleSoldChange(f.id, v)} />
+        {renderFieldCell("sold", sold, soldLocked, pendingSold, soldChanged, rowDraft.sold)}
         <Text style={[styles.cell, isLow && styles.textDanger]}>{closing}</Text>
         <Text style={[styles.cell, styles.textGreen]}>{fmt(sales)}</Text>
         <View style={styles.actionCell}>
-          <TouchableOpacity onPress={() => { setEditForm(f); setEditModal(true); }} style={styles.iconBtn}>
-            <Ionicons name="pencil" size={14} color="#2563EB" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => handleDeletePress(f.id)} style={styles.iconBtn}>
-            <Ionicons name="trash" size={14} color="#EF4444" />
-          </TouchableOpacity>
+          {!isAdmin && !isPastDate && (
+            entreeLocked && soldLocked ? (
+              <Ionicons name="lock-closed" size={13} color="#6b7280" />
+            ) : (entreeChanged || soldChanged) ? (
+              <TouchableOpacity
+                style={styles.rowSaveBtn}
+                onPress={() => setConfirmItems([{ food: f, ...getRowChanges(f) }])}
+              >
+                <Text style={styles.rowSaveText}>Save</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.rowSaveBtnDisabled}>
+                <Text style={styles.rowSaveTextDisabled}>Save</Text>
+              </View>
+            )
+          )}
+          {isAdmin && (
+            <>
+              <TouchableOpacity onPress={() => { setEditForm(f); setEditModal(true); }} style={styles.iconBtn}>
+                <Ionicons name="pencil" size={14} color="#2563EB" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => handleDeletePress(f.id)} style={styles.iconBtn}>
+                <Ionicons name="trash" size={14} color="#EF4444" />
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
     );
@@ -251,6 +451,11 @@ export default function KitchenScreen() {
             <Text style={[styles.arrowText, selectedDate === today && { opacity: 0.4 }]}>▶</Text>
           </TouchableOpacity>
           <ClosingCommentModal selectedDate={selectedDate} department="kitchen" />
+          {!isAdmin && !isPastDate && dirtyItems.length > 0 && (
+            <TouchableOpacity style={styles.saveAllBtn} onPress={() => setConfirmItems(dirtyItems)}>
+              <Text style={styles.saveAllText}>Save All ({dirtyItems.length})</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.addBtn} onPress={() => setAddModal(true)}>
             <Text style={styles.addBtnText}>+ Add</Text>
           </TouchableOpacity>
@@ -302,6 +507,83 @@ export default function KitchenScreen() {
               </TouchableOpacity>
               <TouchableOpacity style={styles.confirmBtn} onPress={handleAdd}>
                 <Text style={styles.confirmText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Confirm Save & Lock Modal */}
+      <Modal visible={!!confirmItems} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Confirm Save & Lock</Text>
+            <Text style={styles.confirmSub}>Are you sure you want to save these changes?</Text>
+            <ScrollView style={{ maxHeight: 220, marginBottom: 12 }}>
+              {(confirmItems || []).map((item) => (
+                <View key={item.food.id} style={styles.confirmItem}>
+                  <Text style={styles.confirmName}>{item.food.name}</Text>
+                  {item.entreeChanged && (
+                    <Text style={styles.confirmDetail}>
+                      Stock In: {item.food.entree ?? 0} → {item.entreeVal} (locks Stock In)
+                    </Text>
+                  )}
+                  {item.soldChanged && (
+                    <Text style={styles.confirmDetail}>
+                      Sold: {item.food.sold ?? 0} → {item.soldVal} (locks Sold)
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+            <Text style={styles.lockWarn}>
+              Only the changed field(s) will be locked. Changing a locked field later requires admin approval.
+            </Text>
+            <View style={styles.modalBtns}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setConfirmItems(null)} disabled={savingChanges}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmBtn} onPress={confirmAndSave} disabled={savingChanges}>
+                <Text style={styles.confirmText}>{savingChanges ? "Saving..." : "Yes, Save & Lock"}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Request Edit Modal */}
+      <Modal visible={!!editReqModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Request Value Edit</Text>
+            {editReqModal && (
+              <>
+                <Text style={styles.confirmSub}>
+                  {editReqModal.food.name} · {editReqModal.field === "entree" ? "Stock In" : "Sold"}
+                </Text>
+                <Text style={styles.lockWarn}>Current locked value: {editReqModal.currentValue}</Text>
+                <View style={styles.inputGroup}>
+                  <Text style={styles.inputLabel}>New value</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={editReqModal.newValue}
+                    onChangeText={(v) => setEditReqModal({ ...editReqModal, newValue: v })}
+                    keyboardType="numeric"
+                    placeholder="0"
+                    placeholderTextColor="#999"
+                  />
+                </View>
+                <Text style={styles.lockWarn}>
+                  This will not update immediately. An admin must approve your request first.
+                </Text>
+              </>
+            )}
+            <View style={styles.modalBtns}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setEditReqModal(null)} disabled={sendingRequest}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.confirmBtn} onPress={submitEditRequest} disabled={sendingRequest}>
+                <Text style={styles.confirmText}>{sendingRequest ? "Sending..." : "Save Request"}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -405,6 +687,24 @@ const styles = StyleSheet.create({
     flex: 1, borderWidth: 1, borderColor: "#d1d5db", borderRadius: 6,
     textAlign: "center", fontSize: 10, padding: 3, backgroundColor: "#f9fafb", marginHorizontal: 1,
   },
+  inlineInputDirty: { borderColor: "#16a34a", borderWidth: 1.5, backgroundColor: "#f0fdf4" },
+  lockedCell: { flex: 1, alignItems: "center", justifyContent: "center" },
+  lockedValRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  lockedValText: { fontSize: 10, fontWeight: "700", color: "#1f2937" },
+  reqEditBtn: { marginTop: 2, backgroundColor: "#eff6ff", borderWidth: 1, borderColor: "#bfdbfe", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
+  reqEditText: { fontSize: 9, fontWeight: "700", color: "#2563eb" },
+  pendingBadge: { marginTop: 2, fontSize: 8, fontWeight: "700", color: "#92400e", backgroundColor: "#fef3c7", paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 },
+  rowSaveBtn: { backgroundColor: "#16a34a", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
+  rowSaveText: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  rowSaveBtnDisabled: { backgroundColor: "#e5e7eb", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 4 },
+  rowSaveTextDisabled: { color: "#9ca3af", fontSize: 10, fontWeight: "700" },
+  saveAllBtn: { backgroundColor: "#16a34a", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
+  saveAllText: { color: "#fff", fontWeight: "700", fontSize: 12 },
+  confirmSub: { fontSize: 13, color: "#4b5563", marginBottom: 10, textAlign: "center" },
+  confirmItem: { backgroundColor: "#f9fafb", borderRadius: 8, padding: 10, marginBottom: 8, borderWidth: 1, borderColor: "#e5e7eb" },
+  confirmName: { fontSize: 13, fontWeight: "700", color: "#1f2937" },
+  confirmDetail: { fontSize: 12, color: "#374151", marginTop: 2 },
+  lockWarn: { fontSize: 12, color: "#6b7280", marginBottom: 12, fontStyle: "italic" },
   modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 },
   modalCard: { backgroundColor: "#fff", borderRadius: 20, padding: 24 },
   modalTitle: { fontSize: 18, fontWeight: "700", color: "#1A2238", marginBottom: 16, textAlign: "center" },

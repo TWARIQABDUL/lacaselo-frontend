@@ -209,8 +209,9 @@ function Home() {
             {/* CLOSING MONEY (ADMIN) */}
             {isAdmin && <ClosingsAdmin selectedDate={selectedDate} onDateChange={setSelectedDate} maxDate={today} />}
 
-            {/* BAR EDIT REQUESTS (ADMIN) */}
-            {isAdmin && <BarEditRequestsAdmin selectedDate={selectedDate} />}
+            {/* BAR & KITCHEN EDIT REQUESTS (ADMIN) */}
+            {isAdmin && <BarEditRequestsAdmin title="Bar Edit Requests" endpointPrefix="/bar" />}
+            {isAdmin && <BarEditRequestsAdmin title="Kitchen Edit Requests" endpointPrefix="/kitchen" />}
 
           </div>
         </div>
