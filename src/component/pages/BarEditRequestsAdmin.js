@@ -2,9 +2,10 @@ import React, { useState, useEffect } from "react";
 import axios from "axios";
 import API_BASE_URL from "../../config";
 
-function BarEditRequestsAdmin({ selectedDate }) {
+function BarEditRequestsAdmin() {
   const [requests, setRequests] = useState([]);
   const [actingId, setActingId] = useState(null);
+  const [error, setError] = useState(null);
 
   const authHeader = () => ({
     headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
@@ -12,20 +13,23 @@ function BarEditRequestsAdmin({ selectedDate }) {
 
   const fetchRequests = async () => {
     try {
+      setError(null);
       const res = await axios.get(`${API_BASE_URL}/bar/edit-requests`, {
-        params: { status: "PENDING", date: selectedDate },
+        params: { status: "PENDING" },
         ...authHeader(),
       });
       const list = Array.isArray(res.data) ? res.data : res.data?.requests || [];
       setRequests(list);
-    } catch {
+    } catch (err) {
+      console.error("Failed to load bar edit requests:", err);
+      setError(err.response?.data?.message || "Failed to load edit requests");
       setRequests([]);
     }
   };
 
   useEffect(() => {
     fetchRequests();
-  }, [selectedDate]);
+  }, []);
 
   const handleDecision = async (id, action) => {
     try {
@@ -49,7 +53,12 @@ function BarEditRequestsAdmin({ selectedDate }) {
             <span className="badge bg-warning text-dark ms-2">{requests.length}</span>
           )}
         </h4>
+        <button className="btn btn-outline-secondary btn-sm" onClick={fetchRequests}>
+          Refresh
+        </button>
       </div>
+
+      {error && <div className="alert alert-danger py-2 small">{error}</div>}
 
       {requests.length === 0 ? (
         <div className="text-center p-4 bg-white rounded shadow-sm">

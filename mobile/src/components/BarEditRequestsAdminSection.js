@@ -2,25 +2,29 @@ import React, { useState, useEffect } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import apiClient from "../api/apiClient";
 
-export default function BarEditRequestsAdminSection({ selectedDate }) {
+export default function BarEditRequestsAdminSection() {
   const [requests, setRequests] = useState([]);
   const [actingId, setActingId] = useState(null);
+  const [error, setError] = useState(null);
 
   const fetchRequests = async () => {
     try {
+      setError(null);
       const res = await apiClient.get("/bar/edit-requests", {
-        params: { status: "PENDING", date: selectedDate },
+        params: { status: "PENDING" },
       });
       const list = Array.isArray(res.data) ? res.data : res.data?.requests || [];
       setRequests(list);
-    } catch {
+    } catch (e) {
+      console.error("Failed to load bar edit requests:", e);
+      setError(e.response?.data?.message || "Failed to load edit requests");
       setRequests([]);
     }
   };
 
   useEffect(() => {
     fetchRequests();
-  }, [selectedDate]);
+  }, []);
 
   const handleDecision = async (id, action) => {
     try {
@@ -37,13 +41,20 @@ export default function BarEditRequestsAdminSection({ selectedDate }) {
   return (
     <View style={styles.section}>
       <View style={styles.headerBar}>
-        <Text style={styles.title}>Bar Edit Requests</Text>
-        {requests.length > 0 && (
-          <View style={styles.countBadge}>
-            <Text style={styles.countText}>{requests.length}</Text>
-          </View>
-        )}
+        <View style={styles.headerLeft}>
+          <Text style={styles.title}>Bar Edit Requests</Text>
+          {requests.length > 0 && (
+            <View style={styles.countBadge}>
+              <Text style={styles.countText}>{requests.length}</Text>
+            </View>
+          )}
+        </View>
+        <TouchableOpacity style={styles.refreshBtn} onPress={fetchRequests}>
+          <Text style={styles.refreshText}>Refresh</Text>
+        </TouchableOpacity>
       </View>
+
+      {!!error && <Text style={styles.errorText}>{error}</Text>}
 
       {requests.length === 0 ? (
         <View style={styles.emptyCard}>
@@ -97,8 +108,12 @@ export default function BarEditRequestsAdminSection({ selectedDate }) {
 
 const styles = StyleSheet.create({
   section: { marginTop: 24 },
-  headerBar: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
+  headerBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { fontSize: 18, fontWeight: "700", color: "#1C1C1C" },
+  refreshBtn: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#d1d5db", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  refreshText: { fontSize: 12, fontWeight: "600", color: "#374151" },
+  errorText: { color: "#dc2626", fontSize: 12, marginBottom: 8 },
   countBadge: { backgroundColor: "#fef3c7", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
   countText: { color: "#92400e", fontWeight: "700", fontSize: 12 },
   emptyCard: { backgroundColor: "#fff", padding: 20, borderRadius: 16, alignItems: "center" },
